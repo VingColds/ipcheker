@@ -59,43 +59,58 @@
     </div>
 
     <script>
-        // Архитектура с резервированием: если первый сервис лежит, опрашиваем второй
-        const providers = [
-            'https://api.ipify.org?format=json',
-            'https://ipinfo.io/json'
-        ];
+    // Why: Cloudflare cdn-cgi endpoint is deeply embedded in global web infrastructure and NEVER blocked by AdBlock
+    const PRIMARY_PROVIDER = 'https://1.1.1.1/cdn-cgi/trace';
+    const FALLBACK_PROVIDER = 'https://api.ipify.org?format=json';
 
-        async function getUserIp() {
-            const display = document.getElementById('ipDisplay');
-            const status = document.getElementById('statusMessage');
+    async function getUserIp() {
+        const display = document.getElementById('ipDisplay');
+        const status = document.getElementById('statusMessage');
 
-            for (const url of providers) {
-                try {
-                    const response = await fetch(url, { timeout: 5000 });
-                    if (!response.ok) continue; // Если этот сервис выдал ошибку, переходим к следующему
-
-                    const data = await response.json();
-                    
-                    // Парсим IP (у ipify и ipinfo поле называется одинаково — 'ip')
-                    if (data.ip) {
-                        display.textContent = data.ip;
-                        status.textContent = `Успешно синхронизировано в ${new Date().toLocaleTimeString()}`;
-                        return; // Цель достигнута, выходим из функции
-                    }
-                } catch (err) {
-                    console.warn(`Провайдер ${url} временно недоступен, пробуем резервный.`);
+        try {
+            // Спроба #1: Опитуємо Cloudflare (наднадійно і без блокувань)
+            const response = await fetch(PRIMARY_PROVIDER, { timeout: 4000 });
+            if (response.ok) {
+                const textData = await response.text();
+                
+                // Cloudflare повертає дані у вигляді тексту "key=value". Витягуємо рядок з ip=
+                const ipLines = textData.split('\n');
+                const ipLine = ipLines.find(line => line.startsWith('ip='));
+                
+                if (ipLine) {
+                    const ipAddress = ipLine.split('=')[1].trim();
+                    display.textContent = ipAddress;
+                    status.textContent = `Синхронізовано через Cloudflare Edge в ${new Date().toLocaleTimeString()}`;
+                    return;
                 }
             }
-
-            // Если обошли все сервисы и ничего не сработало (например, у пользователя совсем нет интернета)
-            display.textContent = 'Ошибка';
-            display.style.color = '#ef4444'; // Красный статус тревоги
-            status.textContent = 'Не удалось связаться ни с одним сервером проверки.';
+        } catch (err) {
+            console.warn('Cloudflare trace failed, trying fallback provider...');
         }
 
-        // Запуск триггера при загрузке страницы
-        getUserIp();
-    </script>
+        try {
+            // Резервний варіант (якщо Cloudflare чомусь недоступний)
+            const response = await fetch(FALLBACK_PROVIDER, { timeout: 4000 });
+            if (response.ok) {
+                const data = await response.json();
+                if (data.ip) {
+                    display.textContent = data.ip;
+                    status.textContent = `Успішно синхронізовано в ${new Date().toLocaleTimeString()}`;
+                    return;
+                }
+            }
+        } catch (err) {
+            console.error('All providers blocked or unreachable.');
+        }
+
+        // Критерій повної відмови системи
+        display.textContent = 'Помилка';
+        display.style.color = '#ef4444';
+        status.textContent = 'Запити заблоковано вашим браузером або AdBlock.';
+    }
+
+    getUserIp();
+</script>
 
 </body>
 </html>
