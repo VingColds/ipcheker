@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Узнать свой IP адрес</title>
+    <style>
+        /* Стильный, глубокий темный интерфейс для снижения нагрузки на глаза */
+        body {
+            background-color: #0b0f19;
+            color: #f1f5f9;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+        }
+        .ip-container {
+            background: #111827;
+            padding: 3rem 4rem;
+            border-radius: 16px;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.7), 0 10px 10px -5px rgba(0, 0, 0, 0.5);
+            text-align: center;
+            border: 1px solid #1f2937;
+            max-width: 90%;
+            width: 450px;
+        }
+        .title {
+            font-size: 1rem;
+            text-transform: uppercase;
+            letter-spacing: 2.5px;
+            color: #94a3b8;
+            margin-bottom: 1.5rem;
+            font-weight: 600;
+        }
+        .ip-value {
+            font-size: 3rem;
+            font-weight: 700;
+            color: #10b981; /* Приятный зеленый цвет */
+            margin: 0;
+            word-break: break-all;
+            transition: color 0.3s ease;
+        }
+        .status-message {
+            margin-top: 2rem;
+            font-size: 0.85rem;
+            color: #64748b;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="ip-container">
+        <div class="title">Ваш публичный IP-адрес</div>
+        <div id="ipDisplay" class="ip-value">Определяем...</div>
+        <div id="statusMessage" class="status-message">Устанавливаем безопасное соединение...</div>
+    </div>
+
+    <script>
+        // Архитектура с резервированием: если первый сервис лежит, опрашиваем второй
+        const providers = [
+            'https://api.ipify.org?format=json',
+            'https://ipinfo.io/json'
+        ];
+
+        async function getUserIp() {
+            const display = document.getElementById('ipDisplay');
+            const status = document.getElementById('statusMessage');
+
+            for (const url of providers) {
+                try {
+                    const response = await fetch(url, { timeout: 5000 });
+                    if (!response.ok) continue; // Если этот сервис выдал ошибку, переходим к следующему
+
+                    const data = await response.json();
+                    
+                    // Парсим IP (у ipify и ipinfo поле называется одинаково — 'ip')
+                    if (data.ip) {
+                        display.textContent = data.ip;
+                        status.textContent = `Успешно синхронизировано в ${new Date().toLocaleTimeString()}`;
+                        return; // Цель достигнута, выходим из функции
+                    }
+                } catch (err) {
+                    console.warn(`Провайдер ${url} временно недоступен, пробуем резервный.`);
+                }
+            }
+
+            // Если обошли все сервисы и ничего не сработало (например, у пользователя совсем нет интернета)
+            display.textContent = 'Ошибка';
+            display.style.color = '#ef4444'; // Красный статус тревоги
+            status.textContent = 'Не удалось связаться ни с одним сервером проверки.';
+        }
+
+        // Запуск триггера при загрузке страницы
+        getUserIp();
+    </script>
+
+</body>
+</html>
